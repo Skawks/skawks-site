@@ -29,7 +29,7 @@
 <div id="overlay">
   <div style="font-size:28px;font-weight:800;color:var(--accent)">Monster Band</div>
   <div id="bar"><div id="fill"></div></div>
-  <div id="msg">Loading test build…</div>
+  <div id="msg">Loading test buildâ€¦</div>
   <button id="go">Tap to play</button>
 </div>
 <script>
@@ -57,7 +57,7 @@ window.addEventListener("resize", fit); window.addEventListener("orientationchan
 if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
 fit();
 
-const V = "?v=60";   // build tag: a new build never reuses an old cached part
+const V = "?v=61";   // build tag: a new build never reuses an old cached part
 let loaded = 0, total = 0;
 async function joined(parts, type) {
   const bufs = [];
@@ -79,7 +79,7 @@ async function joined(parts, type) {
     const wasmUrl = await joined(FILES.wasm, "application/wasm");
     const dataUrl = await joined(FILES.data, "application/octet-stream");
     await new Promise((ok, bad) => { const s = document.createElement("script"); s.src = B + FILES.loader; s.onload = ok; s.onerror = () => bad(new Error("loader")); document.body.appendChild(s); });
-    msg.textContent = "Starting…";
+    msg.textContent = "Startingâ€¦";
     const unity = await createUnityInstance(canvas, {
       dataUrl, frameworkUrl: B + FILES.framework, codeUrl: wasmUrl,
       streamingAssetsUrl: "StreamingAssets", companyName: "Monster Band", productName: "Monster Band", productVersion: "preview",
