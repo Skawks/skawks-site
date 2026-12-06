@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Monster Band Preview</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Monster Band">
+<meta name="robots" content="noindex, nofollow">
+<style>
+  :root { --bg:#0d0a14; --fg:#f2eefb; --accent:#4ff0c8; --muted:#9a90b5; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family:system-ui, -apple-system, sans-serif; overflow:hidden;
+    position:fixed; inset:0; overscroll-behavior:none; touch-action:none;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:100%; }
+  * { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  #wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  #unity-canvas { background:#000; display:block; touch-action:none; outline:none; }
+  #overlay { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; background:var(--bg); padding:16px; text-align:center; }
+  #bar { width:min(280px, 80vw); height:8px; border-radius:4px; background:#2a2240; overflow:hidden; }
+  #fill { height:100%; width:0; background:var(--accent); transition:width .2s; }
+  #go { display:none; font-size:22px; padding:16px 36px; border-radius:12px; border:0; background:var(--accent); color:#0d0a14; font-weight:700; }
+  #msg { color:var(--muted); font-size:14px; max-width:320px; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="unity-canvas" tabindex="-1"></canvas></div>
+<div id="overlay">
+  <div style="font-size:28px;font-weight:800;color:var(--accent)">Monster Band</div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="msg">Loading test build…</div>
+  <button id="go">Tap to play</button>
+</div>
+<script>
+// Web preview of the Monster Band test build (layout, text and flow checks; not the store build).
+// Big files are gzipped, split into parts under 15 MB, and joined and unzipped here before Unity starts.
+const B = "Build/";
+const FILES = {"loader": "WebGL.loader.js", "framework": "WebGL.framework.js", "gzip": true, "wasm": ["gw_00.wasm"], "data": ["gd_00.wasm", "gd_01.wasm", "gd_02.wasm", "gd_03.wasm", "gd_04.wasm", "gd_05.wasm", "gd_06.wasm", "gd_07.wasm", "gd_08.wasm", "gd_09.wasm", "gd_10.wasm", "gd_11.wasm", "gd_12.wasm", "gd_13.wasm", "gd_14.wasm", "gd_15.wasm", "gd_16.wasm", "gd_17.wasm", "gd_18.wasm"]};   // { loader, framework, wasm:[parts], data:[parts] }
+const canvas = document.getElementById("unity-canvas");
+const fill = document.getElementById("fill"), msg = document.getElementById("msg"), go = document.getElementById("go");
+
+// Touch: no page scroll, pinch zoom, double-tap zoom, long-press menu or text selection; every touch goes to the game.
+const stop = e => { if (e.cancelable) e.preventDefault(); };
+["touchmove", "gesturestart", "gesturechange", "gestureend", "dblclick", "contextmenu", "selectstart"].forEach(t => document.addEventListener(t, stop, { passive: false }));
+document.addEventListener("touchstart", e => { if (e.touches.length > 1) stop(e); }, { passive: false });
+
+function fit() {
+  // A phone fills the screen upright or sideways (the game lays itself out either way); a desktop keeps a portrait phone shape.
+  const vv = window.visualViewport;
+  const vw = Math.round(vv ? vv.width : window.innerWidth), vh = Math.round(vv ? vv.height : window.innerHeight);
+  let h = vh, w = Math.min(vw, Math.round(vh * 9 / 19.5));
+  if (vw < vh || window.matchMedia("(pointer: coarse)").matches) w = vw;
+  canvas.style.width = w + "px"; canvas.style.height = h + "px";
+}
+window.addEventListener("resize", fit); window.addEventListener("orientationchange", () => setTimeout(fit, 250));
+if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
+fit();
+
+const V = "?v=60";   // build tag: a new build never reuses an old cached part
+let loaded = 0, total = 0;
+async function joined(parts, type) {
+  const bufs = [];
+  for (const p of parts) {
+    const r = await fetch(B + p + V);
+    if (!r.ok) throw new Error(p + ": " + r.status);
+    bufs.push(await r.arrayBuffer());
+    loaded++; fill.style.width = Math.round(60 * loaded / total) + "%";
+  }
+  let blob = new Blob(bufs, { type });
+  // Parts are gzip-compressed so the whole build fits the page's size limit; unzip them in the browser.
+  if (FILES.gzip) blob = new Blob([await new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()], { type });
+  return URL.createObjectURL(blob);
+}
+
+(async () => {
+  try {
+    total = FILES.wasm.length + FILES.data.length;
+    const wasmUrl = await joined(FILES.wasm, "application/wasm");
+    const dataUrl = await joined(FILES.data, "application/octet-stream");
+    await new Promise((ok, bad) => { const s = document.createElement("script"); s.src = B + FILES.loader; s.onload = ok; s.onerror = () => bad(new Error("loader")); document.body.appendChild(s); });
+    msg.textContent = "Starting…";
+    const unity = await createUnityInstance(canvas, {
+      dataUrl, frameworkUrl: B + FILES.framework, codeUrl: wasmUrl,
+      streamingAssetsUrl: "StreamingAssets", companyName: "Monster Band", productName: "Monster Band", productVersion: "preview",
+      matchWebGLToCanvasSize: true, devicePixelRatio: Math.min(window.devicePixelRatio || 1, window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2)
+    }, p => { fill.style.width = Math.round(60 + 40 * p) + "%"; });
+    window.unityInstance = unity;
+    msg.textContent = "Sound on. Upright or sideways.";
+    go.style.display = "block";
+    // The tap is the browser's go-ahead for sound; Unity unlocks its audio on this same tap.
+    go.addEventListener("click", () => {
+      document.getElementById("overlay").style.display = "none"; canvas.focus();
+      const el = document.documentElement, fs = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (fs && window.matchMedia("(pointer: coarse)").matches) { try { const p = fs.call(el, { navigationUI: "hide" }); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+      setTimeout(fit, 300);
+    }, { once: true });
+  } catch (e) {
+    msg.textContent = "Couldn't load the test build: " + (e && e.message ? e.message : e);
+  }
+})();
+</script>
+</body>
+</html>
