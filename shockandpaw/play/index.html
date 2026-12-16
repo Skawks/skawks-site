@@ -140,8 +140,12 @@
                   unityInstance.SetFullscreen(1);
                 };
 
+                sessionStorage.removeItem("snpRetry");
               }).catch((message) => {
-                alert(message);
+                // The big data file sometimes fails on the host's first fetch (503 after a slow cold cache): try again twice before giving up.
+                var n = parseInt(sessionStorage.getItem("snpRetry") || "0", 10);
+                if (n < 2) { sessionStorage.setItem("snpRetry", String(n + 1)); setTimeout(() => location.reload(), 2000); }
+                else { sessionStorage.removeItem("snpRetry"); alert(message); }
               });
             };
 
