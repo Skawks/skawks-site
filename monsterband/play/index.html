@@ -40,7 +40,7 @@
 // Web preview of the Monster Band test build (layout, text and flow checks; not the store build).
 // Big files are gzipped, split into parts under 15 MB, and joined and unzipped here before Unity starts.
 const B = "Build/";
-const FILES = {"loader": "WebGL.loader.js", "framework": "WebGL.framework.js", "gzip": true, "wasm": ["gw_00.wasm"], "data": ["gd_00.wasm", "gd_01.wasm", "gd_02.wasm", "gd_03.wasm", "gd_04.wasm", "gd_05.wasm", "gd_06.wasm", "gd_07.wasm", "gd_08.wasm", "gd_09.wasm", "gd_10.wasm", "gd_11.wasm", "gd_12.wasm", "gd_13.wasm", "gd_14.wasm", "gd_15.wasm", "gd_16.wasm", "gd_17.wasm", "gd_18.wasm"]};   // { loader, framework, wasm:[parts], data:[parts] }
+const FILES = {"loader": "WebGL.loader.js", "framework": "WebGL.framework.js", "gzip": true, "wasm": ["gw_00.wasm"], "data": ["gd_00.wasm","gd_01.wasm","gd_02.wasm","gd_03.wasm","gd_04.wasm","gd_05.wasm","gd_06.wasm","gd_07.wasm","gd_08.wasm","gd_09.wasm","gd_10.wasm","gd_11.wasm","gd_12.wasm","gd_13.wasm","gd_14.wasm","gd_15.wasm","gd_16.wasm","gd_17.wasm"]};
 const canvas = document.getElementById("unity-canvas");
 const fill = document.getElementById("fill"), msg = document.getElementById("msg"), go = document.getElementById("go");
 
@@ -61,8 +61,14 @@ window.addEventListener("resize", fit); window.addEventListener("orientationchan
 if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
 fit();
 
-const V = "?v=64";   // build tag: a new build never reuses an old cached part
-let loaded = 0, total = 0;
+const V = "?v=102";   // build tag: a new build never reuses an old cached part
+let loaded = 0, total = 0, memN = 0; const mem = {};
+const realFetch = window.fetch.bind(window);
+window.fetch = (u, o) => {   // Unity fetches these addresses; hand it the unzipped bytes straight from memory (a 270 MB blob: address can fail to fetch)
+  const k = typeof u === "string" ? u : (u && u.url);
+  if (k && mem[k]) return Promise.resolve(new Response(mem[k].ab, { status: 200, headers: { "Content-Type": mem[k].type, "Content-Length": String(mem[k].ab.byteLength) } }));
+  return realFetch(u, o);
+};
 async function joined(parts, type) {
   const bufs = [];
   for (const p of parts) {
@@ -71,10 +77,12 @@ async function joined(parts, type) {
     bufs.push(await r.arrayBuffer());
     loaded++; fill.style.width = Math.round(60 * loaded / total) + "%";
   }
-  let blob = new Blob(bufs, { type });
-  // Parts are gzip-compressed so the whole build fits the page's size limit; unzip them in the browser.
-  if (FILES.gzip) blob = new Blob([await new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()], { type });
-  return URL.createObjectURL(blob);
+  let ab;
+  if (FILES.gzip) ab = await new Response(new Blob(bufs, { type }).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  else ab = await new Blob(bufs, { type }).arrayBuffer();
+  const key = "mbmem://" + (++memN) + "/" + (type.indexOf("wasm") >= 0 ? "code.wasm" : "data.bin");
+  mem[key] = { ab, type };
+  return key;
 }
 
 (async () => {
